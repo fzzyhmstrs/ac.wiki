@@ -1,6 +1,4 @@
-# Coding Utilities
-
-### *Amethyst Core* provides some useful generic mod coding helpers.
+*Amethyst Core* provides some useful generic mod coding helpers.
 
 **Functionality** | **Description**
 -|-
