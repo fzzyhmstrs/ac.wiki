@@ -160,7 +160,7 @@ class PotionStickItem(settings: Settings): Item(settings), Modifiable{
         tooltip: MutableList<Text>,
         context: TooltipContext
     ) {
-        addModifierTooltip(stack, tooltip)
+        addModifierTooltip(stack, tooltip)    //<- this is from Modifiable. One line to get a nice comma-delimited list of the modifiers attached to your item.
     }
 
     override fun use(
@@ -171,13 +171,18 @@ class PotionStickItem(settings: Settings): Item(settings), Modifiable{
         super.use(world, user, hand)
         val stack = user.getStackInHand(hand)
         if (stack.item !is PotionStickItem) return ActionResult.PASS
-        val effects = getActiveModifiers(stack)
+        val effects = getActiveModifiers(stack)                     //<- this is a CompiledModifiers instance. It contains compiled data from every modifier added to this item. This is done within the Helper we made.
         if (effects.modifiers.isEmpty()) return ActionResult.PASS
         effects.compiledData.apply(user)                            //<- EVERY modifier attached to this stick is automagically applied in one shot!
         return ActionResult.Success
     }
 ```
-That's a fully implemented `PotionStick` item! Of course, it will need registering and everything else that comes with adding an item to Minecraft, but coding in the modifiable functionality is that simple!
+That's a fully implemented `PotionStick` item! Of course, it will need registering and everything else that comes with adding an item to Minecraft, but coding in the modifiable functionality is that simple! A player that uses this stick will be granted every potion effect added as a Modifier. Since there currently is no cooldown, this would be very abusable. Adding a cooldown could be as simple as
+```
+...
+user.itemCooldownManager.set(stack.item, COOLDOWN)
+...
+```
 
 **Take note of the power of modifiers Compilation here.** The line is highlighted with a comment, but this is what is happening in further detail: With our extended `Helper` class, every time we add a modifier to our stick, the helper automatically compiles the new modifier with all the others attached to that stick and stores that result as a `CompiledModifiers`. This container stores an instance of `PotionStickModifier` that has used `plus` to add every attached modifier into one omni-modifier. Every status instance, the sum of the durations, and the sum of the amplifiers is stored in this one instance. Then all we have to do is call one `apply` on that compiled modifier and every effect is applied all at once. No special handling of each modifier needed.
 
@@ -185,8 +190,28 @@ That's a fully implemented `PotionStick` item! Of course, it will need registeri
 Now that we are all set up (except for one more piece of the puzzle, below this), we can actually make some modifiers! There is a `ModifierRegistry` expressly for this purpose that we will use.
 
 The `PotionStick` applies potion effects, so we can make a set of Modifiers that mimic some potions. Using the _Lineage_ functionality of modifiers, we can even set up some multi-tier modifiers!
+```
+...
+val GREATER_REGENERATION = PotionEffectModifier(Identifier("potion_stick","greater_regeneration")).withStatusEffect(StatusEffects.REGENERATION, 140, 2)
+val REGENERATION = PotionEffectModifier(Identifier("potion_stick","greater_regeneration")).withStatusEffect(StatusEffects.REGENERATION, 120, 1).withDescendant(GREATER_REGENERATION)
+val LESSER_REGENERATION = PotionEffectModifier(Identifier("potion_stick","greater_regeneration")).withStatusEffect(StatusEffects.REGENERATION, 100, 0).withDescendant(REGENERATION)
 
+val STRENGTH = PotionEffectModifier(Identifier("potion_stick","strength")).withStatusEffect(StatusEffects.STRENGTH, 420, 0)
 
+val LONG_LASTING = PotionEffectModifier(Identifier("potion_stick","long_lasting")).withDurationModifier(20.0)
+val HYPERBOLIC = PotionEffectModifier(Identifier("potion_stick","long_lasting")).withAmplifierModifier(69.69)
+
+fun registerAll(){ //call this in your main Fabric `ModInitializer`
+    ModifierRegistry.register(GREATER_REGENERATION)
+    ModifierRegistry.register(REGENERATION)
+    ModifierRegistry.register(LESSER_REGENERATION)
+    ModifierRegistry.register(STRENGTH)
+    ModifierRegistry.register(LONG_LASTING)
+    ModifierRegistry.register(HYPERBOLIC)
+}
+...
+```
+Put this code in your Modifier Helper perhaps, for easy organization, or wherever else you'd like.
 
 
 ***
