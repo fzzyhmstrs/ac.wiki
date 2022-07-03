@@ -24,6 +24,7 @@ So you want to implement a modifier. Great! My first recommendation is to look t
 3. Extend `AbstractModifierHelper` in your own Object/Static class. More on that below.
 4. Decide what you want your Modifier to affect! `AugmentModifier` affects a Scepter Item, but it could be about any item imaginable. We are going to need to implement an item that interfaces with your modifiers in some way. This might be via `use` or `postHit`, or maybe based on `tick`.
 5. Once implemented, register some instances of your new Modifier system with `Modifier Registry` for use in-game!
+6. Implement a method for adding modifiers to your item.
 
 For the purposes of this Wiki, we will discuss a theoretical `Potion Stick`, that can be modified to grant various potion effects at varying strengths and durations when used.*
 
@@ -52,7 +53,141 @@ class PotionStickModifier(modifierId: Identifier): AbstractModifier<PotionStickM
     private data class StatusEffectContainer(val statusEffect: StatusEffect, var duration: Int, var amplifier: Int = 0)
 }
 ```
-Now we have a 
+Now we have some properties for storing the modification attributes we want. I've also added a simple data class that stores an "un-initialized" instance of a status effect. Minecrafts instance isn't mutable, but I want this to be mutable so I can add similar status effects together as needed before finally applying them on usage.
+
+We need a way to actually add a status, duration, or amplifier modifier, which in this implementation will be done with a trio of simple Builder methods:
+```
+...
+fun withStatusEffect(status: StatusEffect, duration: Int, Amplifier: Int): PotionStickModifier{
+    statusEffects.add(StatusEffectContainer(status, duration, amplifier))
+    return this
+}
+
+fun withDurationModifier(durationMod: Double): PotionStickModifier{
+    durationModifier = durationMod
+    return this
+}
+
+fun withAmplifierModifier(amplifierMod: Double): PotionStickModifier{
+    amplifierModifier = amplifierMod
+    return this
+}
+...
+```
+Note that the `withStatusEffect` method above does not handle multiple instances of a single StatusEffect type. Simple checking code could be added here, but it's not really needed as seen directly below.
+
+`AbstractModifier` implements `Addable`, so we need to implement a `plus` method. We could have it do nothing, but Modifiers are intended to compile together. The `plus` method in our Modifier will stack duration and amplifier modifiers together, and collate statusEffects. See below as to why doing this is so powerful. This also is a convenient safety valve for 2+ instances of one `StatusEffect` added to one Modifier.
+```
+...
+override fun plus(other: PotionStickModifier): PotionStickModifier{
+    durationModifier += other.durationModifier
+    amplifierModifier += other.amplifierModifier
+    other.statusEffects.forEach{ otherEffect ->
+        val itr = statusEffects.iterator()
+        var hadEffect: Boolean = false
+        while(itr.hasNext()){
+            val thisEffect = itr.next()
+            if (thisEffect.statusEffect == otherEffect.statusEffect){
+                if (thisEffect.duration < otherEffect.duration){
+                    thisEffect.duration = otherEffect.duration
+                }
+                if (thisEffect.amplifier < otherEffect.amplifier){
+                    thisEffect.amplifier = otherEffect.amplifier
+                }
+                hadEffect = true
+                break
+            }
+        }
+        if (!hadEffect){
+            statusEffects.add(it)
+        }
+    }
+    return this
+}
+...
+```
+Bam. No need to get into the details of that, but adding two of these modifiers together now works! Importantly, it scans for matching `StatusEffect` types and combines them together into one "biggest" version of that effect, avoiding any issues having multiple instances of one Effect stacked up might cause. We have a couple more abstract functions to clean up, so let's get that out of the way:
+```
+...
+override fun compiler(): Compiler{
+    return Compiler(mutableListOf(), PotionStickModifier(BLANK_ID))
+}
+
+override fun getTranslationKey(): String{
+    return "potion_stick.modifier.${modifierId}"
+}
+...
+```
+Done. See below for what the compiler is for; and getTranslationKey is no different than in vanilla Minecraft classes, returning the string used to find the lang resource location for translated Names.
+
+That is an implemented Modifier! There are any number of other bells and whistles that can be added, but we are done with a basic implementation. The last thing we might want to do is implement an `apply` method that actually gives the stored status effects to a passed entity:
+```
+...
+fun apply(user: LivingEntity){
+    statusEffects.forEach{ effect->
+        val appliedDuration = (effect.duration * (100.0 + durationModifier) / 100.0).toInt()
+        val appliedAmplifier = ((effect.amplifier + 1) * (100.0 + durationModifier) / 100.0).toInt() - 1   //1 is added and removed because amplifiers start at 0, and multiplying by 0 is pointless!
+        val instance = StatusEffectInstance(effect.statusEffect, appliedDuration, appliedAmplifier)
+        user.addStatusEffect(instance)
+    }
+}
+...
+```
+
+#### Implement the Modifier helper
+A modifier helper class is what we will use to add, remove, check, and interact with modifiers on an `ItemStack`. Fortunately there is an abstract helper already set up that does 99% of the work for us! Because we don't have any weird stuff to do with this Modifier, our implementation is _super_ easy:
+```
+Object PotionStickModifierHelper: AbstractModifierHelper<PotionStickModifier>(){
+    private val BLANK_MOD = PotionStickModifier(BLANK_ID)
+    override val fallbackData: AbstractModifier<PotionStickModifier>.CompiledModifiers = BLANK_MOD.CompiledModifiers(listOf(), BLANK_MOD)
+}
+```
+All we are doing here is setting up the fallback data, which is only used in case a compiled modifier isn't properly found (a blank dataset is returned in its place). That is the entire helper! All the other functionality is already set up and ready to rock.
+
+#### Set up the Modifiable Item
+Time to implement our `PotionStick`. There are all sorts of directions to take the item that won't be covered here. You could implement a cooldown system (and add cooldown as a modifiable attribute above!), you can add a durability system, etc., etc. For now, we will make a simple item that activates its modifiers every time the item is used. We can implement `Modifiable` here to give us some Modifier-based toys to play with.
+```
+class PotionStickItem(settings: Settings): Item(settings), Modifiable{
+    override val defaultModifiers: MutableList<Identifier> = mutableListOf()
+
+    override fun getActiveModifiers(stack: ItemStack): AbstractModifier<PotionStickModifier>.CompiledModifiers {
+        return PotionStickModifierHelper.getActiveModifiers(stack)
+    }
+
+    override fun appendTooltip(
+        stack: ItemStack,
+        world: World?,
+        tooltip: MutableList<Text>,
+        context: TooltipContext
+    ) {
+        addModifierTooltip(stack, tooltip)
+    }
+
+    override fun use(
+        world: World, 
+        user: PlayerEntity, 
+        hand: Hand
+    ): TypedActionResult<ItemStack> {
+        super.use(world, user, hand)
+        val stack = user.getStackInHand(hand)
+        if (stack.item !is PotionStickItem) return ActionResult.PASS
+        val effects = getActiveModifiers(stack)
+        if (effects.modifiers.isEmpty()) return ActionResult.PASS
+        effects.compiledData.apply(user)                            //<- EVERY modifier attached to this stick is automagically applied in one shot!
+        return ActionResult.Success
+    }
+```
+That's a fully implemented `PotionStick` item! Of course, it will need registering and everything else that comes with adding an item to Minecraft, but coding in the modifiable functionality is that simple!
+
+**Take note of the power of modifiers Compilation here.** The line is highlighted with a comment, but this is what is happening in further detail: With our extended `Helper` class, every time we add a modifier to our stick, the helper automatically compiles the new modifier with all the others attached to that stick and stores that result as a `CompiledModifiers`. This container stores an instance of `PotionStickModifier` that has used `plus` to add every attached modifier into one omni-modifier. Every status instance, the sum of the durations, and the sum of the amplifiers is stored in this one instance. Then all we have to do is call one `apply` on that compiled modifier and every effect is applied all at once. No special handling of each modifier needed.
+
+#### Registering some Modifiers
+Now that we are all set up (except for one more piece of the puzzle, below this), we can actually make some modifiers! There is a `ModifierRegistry` expressly for this purpose that we will use.
+
+The `PotionStick` applies potion effects, so we can make a set of Modifiers that mimic some potions. Using the _Lineage_ functionality of modifiers, we can even set up some multi-tier modifiers!
+
+
+
 
 ***
 ### Lineage
