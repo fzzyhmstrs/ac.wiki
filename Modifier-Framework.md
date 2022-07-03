@@ -1,4 +1,21 @@
 #### TODO
+### Introduction
+The Modifier system is an alternative/addition to the vanilla Enchantment system. Rather than magical enhancements, they are intended to operate like a permanent item affix. For example, a sword might craft as "Rusty" or "Jagged" with various effects inherent in those modifiers, but could still be enchanted separately with Sharpness or Smite.
+
+Vanilla Enchantments have a few defining features:
+1. They act via levels. These levels are achieved in a 2^X fashion.
+2. Except for a couple damage effects, they operate externally. Separate code is written elsewhere that defines enchantment functionality.
+3. They have built-in limits and tiers for determining when and how to add them.
+4. They can be removed in various ways.
+
+Modifiers take a different approach:
+1. They act via _Lineage_. See below for details, but basically they are arranged in a family tree and pass from one "family member" to the next.
+2. They operate internally. All the functionality is stored internally and called from outside in. 
+3. Modifiers can compile into one unit, and then can be acted on at a single point of contact in a consistent and generic way.
+4. Like enchantments, there are systems for limiting their applicability.
+5. Modifiers are designed to persist. A Grindstone will not remove Modifiers, for example.
+
+### Basics
 
 ### Lineage
 Modifiers act via "Lineage" rather than "Level", as enchantments do. When a Modifier is provided with a Descendant, it will gain a Lineage. Modifiers pass from "oldest to youngest" in their lineage. If two modifiers of the same age are added to a stack they pass to the "next in line". 
@@ -12,4 +29,12 @@ For example, if you have the following modifiers in a lineage:
 
 If you have an `ItemStack` that is modified with `Lesser Example`, and you add another Instance of `Lesser Example` (or any other modifier in the lineage), the stack will now be modified with `Example`. Adding another instance of the Example Lineage will yield `Greater Example`, and so on.
 
-This is similar to the enchantment leveling system, but operates additively instead of multiplicatively. A level 5 enchantment is sixteen copies of a level 1 enchantment combined together, while 'Legendary Example' would be 4 instances of the Example lineage. Keep this in mind for balancing purposes, as it is in theory much easier to achieve 'Legendary example' via combination than a level 5 enchantment.
+This is similar to the enchantment leveling system, but operates additively instead of exponentially. A level 5 enchantment is sixteen copies of a level 1 enchantment combined together, while 'Legendary Example' would be 4 instances of the Example lineage. Keep this in mind for balancing purposes, as it is in theory much easier to achieve 'Legendary example' via combination than a level 5 enchantment.
+
+The below is an example from _Amethyst Core_ itself. Note how each "older"/"lesser" version calls the next higher version as its descendant. This lineage is `LESSER_ATTUNED` -> `ATTUNED` -> `GREATER_ATTUNED`
+
+```
+val GREATER_ATTUNED = AugmentModifier(Identifier(AC.MOD_ID,"greater_attuned"), cooldownModifier = -22.5)
+val ATTUNED = AugmentModifier(Identifier(AC.MOD_ID,"attuned"), cooldownModifier = -15.0).withDescendant(GREATER_ATTUNED)
+val LESSER_ATTUNED = AugmentModifier(Identifier(AC.MOD_ID,"lesser_attuned"), cooldownModifier = -7.5).withDescendant(ATTUNED)
+```
