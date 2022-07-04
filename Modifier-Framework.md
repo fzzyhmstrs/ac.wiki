@@ -213,6 +213,19 @@ fun registerAll(){ //call this in your main Fabric `ModInitializer`
 ```
 Put this code in your Modifier Helper perhaps, for easy organization, or wherever else you'd like.
 
+#### Final Steps
+The above is a workable Modifier system (with the requisite registrations, jsons, and so on), but there is one important piece missing.... a way to actually add modifiers to a stick!
+
+There are countless possibilities for something that can add modifiers to an item. One way might be a `Potion Bench` that allows the player to combine a set of a given potion with the stick to yield the stick modified with the corresponding Modifier. The world is your oyster in this regard. Important is the actual method for adding a modifier. The Modifier Helper we implemented above handles this for us:
+```
+...
+val modifierToCheck = [Your Code Here]    //<- this could be a map that associates a certain StatusEffect to the corresponding Modifier... Maybe the result from some type of recipe...
+if (modifierToCheck.isAcceptableItem(testStack)){
+    PotionStickModifierHelper.addModifier(modifierToCheck.modifierId, testStack)   //This is it for actually adding a modifier!
+}
+...
+```
+With a bit of `ItemStack` checking and a quick call to `addModifier`, your item is modified! Modifiers are stored in NBT, so there's no need to worry about storing modifiers or anything like that. All handled in the Helper.
 
 ***
 ### Lineage
