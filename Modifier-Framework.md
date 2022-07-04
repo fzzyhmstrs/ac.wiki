@@ -18,7 +18,7 @@ Modifiers take a different approach:
 
 ***
 ### Basics
-So you want to implement a modifier. Great! My first recommendation is to look through _Amethyst Core_s built-in implementation, the `AugmentModifier` system. Maybe that's what you were looking for, or maybe you are building a magical system compatible with _Amethyst Imbuement_. In that case, done! Use that system. Otherwise there are a few basic steps needed to set up your own system:
+So you want to implement a modifier. Great! My first recommendation is to look through the _Amethyst Core_ built-in implementation, the `AugmentModifier` system. Maybe that's what you were looking for, or maybe you are building a magical system compatible with _Amethyst Imbuement_. In that case, done! Use that system. Otherwise there are a few basic steps needed to set up your own system:
 1. Decide what modifications and effects your Modifiers will include. The abstract modifier carries no effects of it's own. This can be anything from a damage value to status effects to custom Functions or Consumers and beyond.
 2. Extend `AbstractModifier` with your Modifier class. We'll build it out below.
 3. Extend `AbstractModifierHelper` in your own Object/Static class. More on that below.
