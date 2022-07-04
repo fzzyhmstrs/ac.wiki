@@ -1,6 +1,5 @@
-#### TODO
-### Introduction
-The Modifier system is an alternative/addition to the vanilla Enchantment system. Rather than magical enhancements, they operate like a permanent item affix. For example, a sword might craft as "Rusty" or "Jagged" with various effects inherent in those modifiers, but could still be enchanted and disenchanted separately with Sharpness or Smite.
+## Introduction
+The Modifier system is a parallel alternative to the vanilla Enchantment system. Modifiers operate like permanent item affixes. For example, a sword might craft as "Rusty" or "Jagged" or "Gleaming" with various effects inherent in each of those modifiers, but could still be enchanted and disenchanted separately with Sharpness or Smite.
 
 Vanilla Enchantments have some defining features:
 1. They act via levels. These levels are achieved in a 2^X fashion.
@@ -11,8 +10,8 @@ Vanilla Enchantments have some defining features:
 Modifiers take a different approach:
 1. They act via _Lineage_. See below for details; basically they are arranged in a family tree and pass from one "family member" to the next.
 2. They operate internally. Functionality is stored in the modifier and called from outside in. 
-3. Modifiers can compile into one unit, and then can be acted on at a single point of contact in a consistent and generic way.
-4. Like enchantments, there are systems for limiting their applicability.
+3. Modifiers compile into one unit, and then can be acted on at a single point of contact in a consistent manner.
+4. Like enchantments, there are systems for limiting their application.
 5. Modifiers are designed to persist. A Grindstone will not remove Modifiers, for example.
 
 
@@ -26,11 +25,13 @@ So you want to implement a modifier. Great! My first recommendation is to look t
 5. Once implemented, register some instances of your new Modifier system with `Modifier Registry` for use in-game!
 6. Implement a method for adding modifiers to your item.
 
-For the purposes of this Wiki, we will discuss a theoretical `Potion Stick`, that can be modified to grant various potion effects at varying strengths and durations when used.*
+For the purposes of this Wiki, we will discuss a theoretical `Potion Stick`, that can be modified to grant various potion effects at varying strengths and durations when used.
 
 ***
 ### Tutorial
 _Note: All code examples below are written in Kotlin_
+
+_The concepts in this tutorial are available for use without permission. If you want to actually implement a mod based on this idea, be my guest! I might even be inclined to give you a high five or hug or something._
 
 #### Determine Modifier Attributes
 The first task is deciding what modifications your Modifier is actually going to make! Our `Potion Stick` will be applying potion effects, so it makes sense that the Modifier focuses on that. Here are the things we will be modifying:
@@ -229,7 +230,7 @@ With a bit of `ItemStack` checking and a quick call to `addModifier`, your item 
 
 ***
 ### Lineage
-Modifiers act via "Lineage" rather than "Level", as enchantments do. When a Modifier is provided with a Descendant, it will gain a Lineage. Modifiers pass from "oldest to youngest" in their lineage. If two modifiers of the same age are added to a stack they pass to the "next in line". 
+Modifiers act via "Lineage" rather than "Level". When a Modifier is provided with a descendant, it will gain a "Lineage". Modifiers pass from "oldest to youngest" in their lineage. If a modifier is added to a stack containing another modifier of that lineage the existing modifier will pass to the "next in line". 
 
 For example, say you have the following modifiers in a lineage:
 * `Lesser Example` (oldest)
@@ -240,14 +241,12 @@ For example, say you have the following modifiers in a lineage:
 
 If you have an `ItemStack` that is modified with `Lesser Example`, and you add another Instance of `Lesser Example` (or any other modifier in the lineage), the stack will now be modified with `Example`. Adding another instance of the Example Lineage will yield `Greater Example`, and so on.
 
-This is similar to the enchantment leveling system, but operates additively instead of exponentially. A level 5 enchantment is sixteen copies of a level 1 enchantment combined together, while 'Legendary Example' would be 4 instances of the Example lineage. Keep this in mind for balancing purposes, as it is in theory much easier to achieve 'Legendary example' via combination than a level 5 enchantment.
+This is similar to the enchantment leveling system, but operates additively instead of exponentially. A level 5 enchantment is sixteen copies of a level 1 enchantment combined together (2^(5-1)), while 'Legendary Example' would be 4 instances of the Example lineage. Keep this in mind for balancing, as it is potentially easier to achieve 'Legendary example' via combination than a high level Enchantment, depending on addition method.
 
-The below is an example from _Amethyst Core_ itself. Note how each "older"/"lesser" version calls the next higher version as its descendant. This lineage is `LESSER_ATTUNED` -> `ATTUNED` -> `GREATER_ATTUNED`
+The below is an example from _Amethyst Core_ itself. Note how each "older"/"lesser" version calls the next higher version as its descendant. This lineage is `LESSER_ATTUNED` -> `ATTUNED` -> `GREATER_ATTUNED`, which the modifiers automatically generate in the background. Each modifier in this "family tree" knows its entire lineage.
 
 ```
 val GREATER_ATTUNED = AugmentModifier(Identifier(AC.MOD_ID,"greater_attuned"), cooldownModifier = -22.5)
 val ATTUNED = AugmentModifier(Identifier(AC.MOD_ID,"attuned"), cooldownModifier = -15.0).withDescendant(GREATER_ATTUNED)
 val LESSER_ATTUNED = AugmentModifier(Identifier(AC.MOD_ID,"lesser_attuned"), cooldownModifier = -7.5).withDescendant(ATTUNED)
 ```
-
-_*I hold no IP protections on this tutorial idea. If you want to actually implement a Mod based on this idea, be my guest! I might even be inclined to give you a kiss on the forehead/platonic display of admiration._
